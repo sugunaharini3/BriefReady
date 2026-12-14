@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { background: #f5f0e6; }
+  body { @apply font-sans text-ink antialiased; background:
+      radial-gradient(1200px 500px at 85% -10%, rgba(29,79,94,.07), transparent 60%), #f5f0e6; }
+  ::selection { background: #fbe6ac; }
+  textarea, input, select { @apply font-sans; }
+}
+
+@layer components {
+  .card { @apply bg-card border border-rule rounded-xl; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors
+    focus:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-paper; }
+  .btn-primary { @apply btn bg-teal text-paper hover:bg-teal-dark disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-ghost { @apply btn border border-rule bg-card text-ink hover:bg-paper; }
+  .chip { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium; }
+  .field { @apply w-full rounded-lg border border-rule bg-card px-3 py-2 text-sm text-ink placeholder:text-soft/70
+    focus:outline-none focus:ring-2 focus:ring-teal/40 focus:border-teal; }
+  .mark-confirmed { background: linear-gradient(transparent 55%, #bcdcb4 55%); }
+  .mark-unclear { background: linear-gradient(transparent 20%, #fbe6ac 20%); }
+  .mark-flagged { background: #f6d8d0; text-decoration: underline wavy #a03b2c; }
+  .mark-on { outline: 2px solid #1d4f5e; outline-offset: 1px; border-radius: 2px; }
+}
+
+@keyframes pulse-in { from { box-shadow: 0 0 0 0 rgba(29,79,94,.45); } to { box-shadow: 0 0 0 10px rgba(29,79,94,0); } }
+.flash { animation: pulse-in .9s ease-out; }
