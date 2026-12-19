@@ -30,6 +30,10 @@ export function download(name, text) {
 
 export const SAMPLES = [
   {
+    name: 'Chat thread',
+    text: "Ravi: Hi, we need a modern website for our bakery. Budget around ₹20,000. Need it by Friday.\nMe: Sure. How many pages do you need?\nRavi: Actually the budget is ₹35,000 and I need it by 30 December. Maybe 5 pages, with online payments.",
+  },
+  {
     name: 'Bakery website',
     text: "Hi, we need a modern shopping website for our bakery. Should be clean and easy to use, with online payments. We'd like it quickly, ASAP if possible. Budget is flexible. Something like Zomato but for cakes.",
   },

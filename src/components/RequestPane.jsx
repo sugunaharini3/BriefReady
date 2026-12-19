@@ -55,7 +55,19 @@ export default function RequestPane({ items, text, setText, result, activeId, se
       />
       <div className="mt-1 text-right text-xs text-soft">{text.length}/{MAX}</div>
 
-      <div className="mt-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-soft">
+        <label className="btn-ghost !py-1 !text-xs cursor-pointer">
+          Import thread or email file
+          <input type="file" accept=".txt,.eml,.md,.csv,.log,text/plain" className="sr-only" onChange={async (e) => {
+            const f = e.target.files?.[0]; if (!f) return
+            let t = await f.text()
+            if (/^(from|to|subject|date):/im.test(t.slice(0, 600))) t = t.replace(/^[\s\S]*?\r?\n\r?\n/, '').split(/\r?\n/).filter((l) => !l.startsWith('>')).join('\n')
+            setText(t.slice(0, MAX)); e.target.value = ''
+          }} />
+        </label>
+        <span>Chat threads (“Name: message”) and .eml/.txt files are split into messages; each finding cites its message.</span>
+      </div>
+      <div className="mt-3">
         <span className="text-xs font-medium uppercase tracking-wide text-soft">Try an example</span>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {SAMPLES.map((s) => (

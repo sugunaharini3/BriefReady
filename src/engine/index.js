@@ -21,7 +21,7 @@ export function analyze(text) {
   const isFree = (s, e) => !claimed.some((r) => s < r.e && e > r.s)
 
   const addFound = (m, props, { trim = false } = {}) => {
-    let phrase = m[0]
+    let phrase = m[0].replace(/\s+$/, '')
     if (trim) phrase = tidy(phrase)
     const start = m.index
     const end = start + phrase.length

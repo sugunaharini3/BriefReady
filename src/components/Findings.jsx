@@ -12,6 +12,11 @@ function Card({ it, active, setActiveId, onLabel, onNote, onRemove }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h4 className="text-[15px] font-semibold leading-snug">{it.title}</h4>
+          {(it.msg || it.reply) && (
+            <span className="mt-1 inline-block rounded bg-paper px-1.5 py-0.5 text-[11px] text-soft">
+              {it.reply ? `From client reply ${it.reply}` : `Message ${it.msg} · ${it.speaker}`}{it.conflict ? ' · contradicted later' : ''}
+            </span>
+          )}
           {it.quote && (
             <blockquote className={`mt-1.5 border-l-[3px] pl-3 font-display text-[15px] italic ${it.verified ? 'border-rule text-ink/80' : 'border-gap text-gap'}`}>
               “{it.quote}”

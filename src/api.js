@@ -18,7 +18,7 @@ export async function health(signal) {
   }
 }
 
-export async function analyzeRemote(text, ms = 90000) {
+export async function analyzeRemote(text, ms = 25000) {
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), ms)
   try {

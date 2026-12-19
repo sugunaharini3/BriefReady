@@ -7,7 +7,7 @@ function useCopy(notify) {
   return async (text, what) => notify((await copyText(text)) ? `${what} copied` : 'Could not copy — select the text and press Ctrl+C')
 }
 
-export function BriefTab({ briefText, draft, stale, onEdit, onRegenerate, notify }) {
+export function BriefTab({ onPrint, briefText, draft, stale, onEdit, onRegenerate, notify }) {
   const copy = useCopy(notify)
   const rows = Math.min(40, Math.max(18, briefText.split('\n').length + 1))
   return (
@@ -15,6 +15,7 @@ export function BriefTab({ briefText, draft, stale, onEdit, onRegenerate, notify
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <button className="btn-primary" onClick={() => copy(briefText, 'Brief')}>Copy brief</button>
         <button className="btn-ghost" onClick={() => download('project-brief.md', briefText)}>Download .md</button>
+        <button className="btn-ghost" onClick={onPrint}>Print / save as PDF</button>
         {draft && <button className="btn-ghost" onClick={onRegenerate}>Discard edits &amp; regenerate</button>}
         <span className="ml-auto text-xs text-soft">{draft ? 'Edited by you' : 'Generated — edit anything below'}</span>
       </div>

@@ -1,19 +1,39 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
-import { analyze, adoptAiItems } from './engine/index.js'
+import { adoptAiItems } from './engine/index.js'
+import { analyzeThread, applyReply, parseThread, tagMessages, countsOf } from './engine/thread.js'
 import { buildQuestions, buildChecklist, buildBrief, TYPE_LABEL } from './engine/generate.js'
 import { PRI_ORDER } from './engine/lexicon.js'
 import { health, analyzeRemote } from './api.js'
 import { Logo } from './components/ui.jsx'
+import { copyText } from './util.js'
 import RequestPane from './components/RequestPane.jsx'
 import Findings from './components/Findings.jsx'
 import { BriefTab, ChecklistTab, QuestionsTab } from './components/Tabs.jsx'
+import { ReplyPanel, ProjectsPanel, SharedView } from './components/Panels.jsx'
 
 const KEY = 'briefready.session.v1'
+const PKEY = 'briefready.projects.v1'
+const loadProjects = () => {
+  try { return JSON.parse(localStorage.getItem(PKEY)) || [] } catch { return [] }
+}
+const readShare = () => {
+  try {
+    const m = window.location.hash.match(/^#share=(.+)$/)
+    return m ? JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))) : null
+  } catch { return null }
+}
+const encodeShare = (obj) => btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g, '-').replace(/\//g, '_')
 const load = () => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch { return {} }
 }
 
 export default function App() {
+  const shared = useMemo(readShare, [])
+  if (shared) return <SharedView data={shared} />
+  return <Main />
+}
+
+function Main() {
   const saved = useMemo(load, [])
   const [text, setText] = useState(saved.text || '')
   const [result, setResult] = useState(saved.result || null) // { text, projectType, engine, note }
@@ -29,6 +49,10 @@ export default function App() {
   const [useAi, setUseAi] = useState(true)
   const [server, setServer] = useState({ checked: false, reachable: false, ai: false, model: '' })
   const [toast, setToast] = useState('')
+  const [versions, setVersions] = useState(saved.versions || [])
+  const [lastChanges, setLastChanges] = useState(null)
+  const [projects, setProjects] = useState(loadProjects)
+  const [showProjects, setShowProjects] = useState(false)
 
   // wake the backend (free hosts sleep) and learn whether an AI key is configured
   useEffect(() => {
@@ -38,8 +62,8 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify({ text, result, items, qOver, qCustom, cOver, cCustom, draft })) } catch { /* storage can be blocked */ }
-  }, [text, result, items, qOver, qCustom, cOver, cCustom, draft])
+    try { localStorage.setItem(KEY, JSON.stringify({ text, result, items, qOver, qCustom, cOver, cCustom, draft, versions })) } catch { /* storage can be blocked */ }
+  }, [text, result, items, qOver, qCustom, cOver, cCustom, draft, versions])
 
   const notify = useCallback((m) => {
     setToast(m)
@@ -88,13 +112,62 @@ export default function App() {
         note = 'The AI service did not answer in time, so the built-in rule engine was used instead.'
       }
     }
-    if (!out) out = analyze(clean)
+    const msgs = parseThread(clean)
+    if (!out) out = analyzeThread(clean)
+    else out = { ...out, items: tagMessages(out.items, msgs) }
+    if (out.conflicts?.length) note = (note ? note + ' ' : '') + `Contradictions found between messages: ${out.conflicts.join('; ')}.`
     setResult({ text: clean, projectType: out.projectType, engine: out.engine, note })
     setItems(out.items)
+    setVersions([{ id: 'v0', label: 'Original request', at: Date.now(), counts: countsOf(out.items), changes: out.conflicts || [] }])
+    setLastChanges(null)
     setQOver({}); setQCustom([]); setCOver({}); setCCustom([]); setDraft(null)
     setTab('findings')
     setBusy(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const onReply = (reply) => {
+    const no = versions.length
+    const r = applyReply(items, result.text, reply, no)
+    setItems(r.items)
+    setResult({ ...result, text: r.text })
+    setVersions((v) => [...v, { id: `v${no}`, label: `After client reply ${no}`, at: Date.now(), counts: r.counts, changes: r.changes }])
+    setLastChanges(r.changes)
+    notify(`Reply applied — ${r.counts[2]} still missing`)
+  }
+
+  const snapshot = () => ({ text, result, items, qOver, qCustom, cOver, cCustom, draft, versions })
+  const persistProjects = (list) => {
+    setProjects(list)
+    try { localStorage.setItem(PKEY, JSON.stringify(list)) } catch { notify('Could not save: browser storage is blocked') }
+  }
+  const saveProject = () => {
+    if (!result) return
+    const name = (window.prompt('Name this project', projects.find((p) => p.id === result.projectId)?.name || result.text.slice(0, 40)) || '').trim()
+    if (!name) return
+    const snap = snapshot()
+    const existing = projects.find((p) => p.name === name)
+    const id = existing?.id || `p${Date.now()}`
+    const entry = { id, name, versions: [...(existing?.versions || []), { at: Date.now(), snap }] }
+    persistProjects([...projects.filter((p) => p.id !== id), entry])
+    notify(`Saved “${name}” (version ${entry.versions.length})`)
+  }
+  const loadSnap = (s) => {
+    setText(s.text || ''); setResult(s.result); setItems(s.items || []); setQOver(s.qOver || {}); setQCustom(s.qCustom || [])
+    setCOver(s.cOver || {}); setCCustom(s.cCustom || []); setDraft(s.draft || null); setVersions(s.versions || []); setLastChanges(null)
+    setTab('findings'); setShowProjects(false)
+  }
+  const shareLink = async () => {
+    const data = { b: briefText, c: counts, p: TYPE_LABEL[result.projectType] }
+    const url = `${window.location.origin}${window.location.pathname}#share=${encodeShare(data)}`
+    notify((await copyText(url)) ? 'Share link copied — it opens a read-only brief' : 'Could not copy the link')
+  }
+  const printBrief = () => {
+    const w = window.open('', '_blank')
+    if (!w) return notify('Allow pop-ups to print')
+    const esc = briefText.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    w.document.write(`<title>Project brief</title><pre style="font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap;max-width:760px;margin:24px auto">${esc}</pre>`)
+    w.document.close(); w.focus(); w.print()
   }
 
   const editRequest = () => { setText(result.text); setResult(null) }
@@ -108,6 +181,7 @@ export default function App() {
   const counts = ['confirmed', 'unclear', 'missing'].map((l) => items.filter((i) => i.label === l).length)
   const tabs = [
     ['findings', 'Findings', items.length],
+    ['reply', 'Client reply', versions.length > 1 ? versions.length - 1 : null],
     ['brief', 'Brief', null],
     ['checklist', 'Checklist', checklist.length],
     ['questions', 'Questions', questions.length],
@@ -123,6 +197,11 @@ export default function App() {
     <div className="mx-auto max-w-[1180px] px-4 pb-20 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-3 py-5">
         <Logo />
+        <div className="flex flex-wrap items-center gap-2">
+          {result && <button className="btn-ghost !py-1.5 !text-xs" onClick={saveProject}>Save</button>}
+          <button className="btn-ghost !py-1.5 !text-xs" onClick={() => setShowProjects(true)}>Projects{projects.length ? ` (${projects.length})` : ''}</button>
+          {result && <button className="btn-ghost !py-1.5 !text-xs" onClick={shareLink}>Share link</button>}
+        </div>
         <span className="rounded-full border border-rule bg-card px-3 py-1 text-xs text-soft" role="status">
           <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${server.ai ? 'bg-ok' : 'bg-warn'}`} />
           {engineLine}
@@ -179,9 +258,10 @@ export default function App() {
                   onRemove={(id) => setItems((xs) => xs.filter((x) => x.id !== id))}
                 />
               )}
+              {tab === 'reply' && <ReplyPanel versions={versions} onApply={onReply} lastChanges={lastChanges} />}
               {tab === 'brief' && (
                 <BriefTab
-                  briefText={briefText} draft={draft} stale={stale} notify={notify}
+                  onPrint={printBrief} briefText={briefText} draft={draft} stale={stale} notify={notify}
                   onEdit={(t) => setDraft({ text: t, base: draft ? draft.base : generated })}
                   onRegenerate={() => setDraft(null)}
                 />
@@ -213,9 +293,17 @@ export default function App() {
         <p className="max-w-3xl">
           BriefReady gives you a draft to check, not a verdict. Matching a phrase proves the client wrote those words; it cannot prove how they meant them. You make the final call on every label.
         </p>
-        <p className="mt-1">Team CYPHORA · Harini KS &amp; Nethra R · Built for the TryHackingMe hackathon, Round 2.</p>
+        <p className="mt-1">Team CYPHORA · Harini KS &amp; Nethra R · Built for the TryHackingMe hackathon, final round.</p>
       </footer>
 
+      {showProjects && (
+        <ProjectsPanel
+          projects={projects} onClose={() => setShowProjects(false)}
+          onOpen={(p) => loadSnap(p.versions[p.versions.length - 1].snap)}
+          onRestore={(p, i) => loadSnap(p.versions[i].snap)}
+          onDelete={(id) => persistProjects(projects.filter((p) => p.id !== id))}
+        />
+      )}
       {toast && (
         <div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-paper shadow-lg">{toast}</div>
       )}
